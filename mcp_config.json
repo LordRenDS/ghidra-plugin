@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "ghidra": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "D:\\Workspace\\Programing\\ai_tools\\ghidra-mcp",
+        "bridge-mcp-ghidra"
+      ]
+    }
+  }
+}
