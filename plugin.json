@@ -1,19 +1,10 @@
 {
   "name": "ghidra-plugin",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Comprehensive Ghidra reverse engineering plugin for Antigravity, providing tools, rules, and workflows for binary analysis, decompilation, struct recovery, security auditing, and dynamic emulation.",
-  "author": {
-    "name": "Antigravity & Ghidra MCP Team"
-  },
-  "license": "Apache-2.0",
-  "keywords": [
-    "ghidra",
-    "reverse-engineering",
-    "decompiler",
-    "binary-analysis",
-    "mcp",
-    "security",
-    "disassembly",
-    "structures"
+  "suggestedPrompts": [
+    "Decompile function and analyze cross-references with Ghidra MCP",
+    "Setup NDS ARM9 memory map (ITCM, DTCM, I/O regs, BIOS)",
+    "Recover and document binary data structures using Hungarian notation"
   ]
 }

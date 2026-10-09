@@ -115,3 +115,36 @@ When analyzing Nintendo DS binaries (`arm9.bin`, overlays, and firmware modules)
   - Example: `int ProcessItem(void* pContext, uint32 dwItemId, uint16 wCount);`
 - Always verify stack frame offsets are 8-byte aligned if standard library or float/double operations are involved.
 
+### D. Working with Overlays via MCP
+Nintendo DS games utilize dynamic overlays (`overlay9_XXXX`) loaded into RAM on demand (e.g., swapping combat logic, minigames, or menu systems into regions like `0x02100000`–`0x023FFFFF`). Multiple overlays frequently share identical RAM load addresses.
+
+1. **Overlay Address Namespacing**:
+   - Because multiple overlays can occupy the same numerical address space, Ghidra segregates them into Overlay Memory Blocks.
+   - When calling Ghidra MCP tools (`decompile_function`, `disassemble_function`, `get_function_xrefs`, `set_function_prototype`), always address symbols within an overlay using the namespaced format:
+     ```python
+     # Address format: <overlay_block_name>::<ram_address>
+     decompile_function(address="overlay9_0000::0x02100000")
+     ```
+   - Use `list_segments` to inspect all memory blocks and confirm the exact name of the overlay block before querying addresses.
+
+2. **Cross-References Between `arm9.bin` and Overlays**:
+   - **Main to Overlay (Loading & Invocations)**:
+     - The main binary loads overlays dynamically via the SDK overlay manager (typically `FS_LoadOverlay(FS_OVERLAY_ARM9, overlayId)`). Search for overlay IDs or references to the overlay table (`y9.bin`) to trace when and where an overlay is initialized.
+     - Function pointers or jump tables initialized during overlay startup link `arm9.bin` calls into overlay memory.
+   - **Overlay to Main (SDK & Engine Callbacks)**:
+     - Overlay code frequently invokes engine routines and hardware helpers residing in `arm9.bin` (`0x02000000`–`0x020XXXXX`).
+     - Query outgoing cross-references from the overlay routine:
+       ```python
+       get_xrefs_from(address="overlay9_0000::0x021014a0")
+       ```
+     - Query incoming references into main engine routines to detect overlay consumers:
+       ```python
+       get_xrefs_to(address="0x02018a40")
+       ```
+   - **Bridging Unresolved XREFs**:
+     - If indirect calls or jump tables across overlay boundaries are not resolved automatically by Ghidra's analyzer, add an explicit reference:
+       ```python
+       add_memory_reference(from_address="overlay9_0000::0x02101500", to_address="0x02018a40", ref_type="CALL")
+       ```
+
+

@@ -9,6 +9,7 @@ When working with binaries, disassembly, decompilation, and reverse engineering 
 - **Evidence First**: Base all architectural, algorithmic, and semantic conclusions on verified disassembly, decompiled C code, memory layouts, and cross-references (XREFs).
 - **Session Verification**: Always ensure an active program is loaded and accessible before executing deep analysis chains. Use `get_current_program_info` or `check_connection` to confirm state.
 - **Non-Destructive Workflow**: Avoid destructive resets or unguided overwrites. Test data type applications and structure adjustments incrementally.
+- **Mandatory State Persistence (`save_program`)**: When performing static refactoring, applying data types, renaming symbols, or modifying structs via Ghidra MCP, always persist changes by calling `save_program()` (or `save_all_programs()`). Omitting this step causes modifications to remain in an uncommitted transaction state that is lost when the Ghidra session, process, or project closes.
 
 ---
 
@@ -106,4 +107,7 @@ When working with ARM9 binaries, Nintendo DS firmware, and retail game modules:
 - **Cartridge & Anti-Piracy Hardware Registers**:
   - `0x040001A4` (`REG_ROMCTRL`): Game Cartridge ROM Bus Control Register (critical anti-tampering and encrypted card read verification).
   - `0x04100010` (`REG_EXMEMCNT`): External Memory Control Register (controls cartridge bus access timings and ARM7/ARM9 bus arbitration).
+- **Overlay Address Namespacing**:
+  - When analyzing binaries with overlay memory blocks (e.g. Nintendo DS `overlay9_XXXX`), memory addresses in overlays share the same numerical RAM address space as other overlays or base RAM. In Ghidra MCP, always reference overlay symbols using namespaced addresses (`<overlay_name>::<address>`, e.g., `overlay9_0000::0x02100000`) or verify the active overlay block before decompiling.
+
 
