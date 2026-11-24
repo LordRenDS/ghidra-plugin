@@ -5,57 +5,64 @@ description: Dynamic analysis, P-code emulation, and Ghidra Debugger control via
 
 # Ghidra Emulation & Dynamic Debugging
 
-This skill covers dynamic analysis techniques using Ghidra MCP: safe P-code emulation for simulating isolated routines and full interactive debugging via Ghidra Debugger (TraceRmi).
+Dynamic analysis techniques in `ghidra-plugin_ghidra` (`bridge-mcp-ghidra`): isolated P-code emulation and live debugging via Ghidra's Trace RMI Debugger.
+
+## 0. Lazy Tool Group Prerequisites
+Neither emulation nor debugger tools are loaded by default:
+- `load_tool_group(group="emulation")` — loads `emulate_function` and `emulate_hash_batch`.
+- `load_tool_group(group="debugger")` — loads the 16 Trace RMI `debugger_*` tools (requires CodeBrowser with the Debugger view available).
 
 ---
 
-## 1. P-Code Function Emulation
+## 1. P-Code Function Emulation *(group `emulation`)*
 
-Ghidra's P-code emulator allows executing instructions in an isolated virtual machine without running the binary natively on the host system.
+Ghidra's P-code emulator simulates instructions in an isolated VM without native execution on the host.
 
-### Simulating a Function / Routine:
-Use `emulate_function` to provide input arguments, registers, or initial memory state:
+### Simulating a Function
 ```python
-# Emulate a decryption or hashing function
 emulate_function(
-    address="0x00401200",
-    arguments=[0x1000, 32],      # Pointers or scalar argument values
-    max_instructions=10000,       # Safety execution limit
-    initial_memory={"0x1000": "41424344"} # Hex-encoded byte buffer
+    function="0x00401200",
+    registers={"R0": "0x1000", "R1": "4"},
+    memory={"0x1000": "41424344"},
+    max_steps=10000,
+    return_registers=["R0"],
+    read_memory_after={"0x1000": 4},
 )
 ```
-- **Returns**: Register state on exit (`EAX`/`RAX` return values), modified memory blocks, and instruction count executed.
+Returns final register state, optional post-execution memory reads, and executed instruction count.
 
-### Batch Hash / Key Emulation:
-- `emulate_hash_batch(address="0x00401500", inputs=["admin", "root", "guest"])` — rapidly computes and compares hash outputs for multiple test inputs.
+### Batch API Hash Resolution
+```python
+emulate_hash_batch(
+    hash_function_address="0x00401500",
+    string_register="RCX",
+    result_register="RAX",
+    target_hash="0x6A4ABC5B",
+    candidates=["VirtualAlloc", "LoadLibraryA", "GetProcAddress"],
+)
+```
 
 ---
 
-## 2. Ghidra Debugger / TraceRmi Workflow
+## 2. Ghidra Trace RMI Debugger Workflow *(group `debugger`)*
 
-When connected to a live debug target via Ghidra Debugger:
-
-### Step 1: Session Management
-- Launch process: `debugger_launch(target_path="C:\\path\\to\\binary.exe", args=["--debug"])`
-- Attach to PID: `debugger_attach(pid=1234)`
-- Check status: `debugger_status`
-- Detach / Stop: `debugger_detach`
+### Step 1: Launch & Trace Discovery
+- Inspect launch/attach methods for current program: `debugger_launch_offers()`
+- Launch executable under Trace RMI:
+  `debugger_launch(executable_path="C:\\path\\to\\binary.exe", args=["--debug"])`
+- Inspect status and open traces: `debugger_status()`, `debugger_traces()`, `debugger_modules()`
 
 ### Step 2: Breakpoints & Execution Control
-- Set Breakpoint: `debugger_set_breakpoint(address="0x00401050")`
-- List Breakpoints: `debugger_list_breakpoints`
-- Resume / Continue: `debugger_continue`
-- Step Into (Single instruction/call): `debugger_step_into`
-- Step Over: `debugger_step_over`
-- Step Out (Until return): `debugger_step_out`
+- Set software execution breakpoint: `debugger_set_breakpoint(address="0x00401050")`
+- List breakpoints: `debugger_list_breakpoints()`
+- Remove breakpoint: `debugger_remove_breakpoint(address="0x00401050")`
+- Resume / interrupt: `debugger_resume()`, `debugger_interrupt()`
+- Single-step (`kind` = `"into"` | `"over"` | `"out"`):
+  `debugger_step(kind="into")`, `debugger_step(kind="over")`, `debugger_step(kind="out")`
 
-### Step 3: Inspecting Execution State
-- Read CPU Registers: `debugger_registers` (returns `RAX`, `RBX`, `RIP`, `RFLAGS`, etc.)
-- Read Memory Buffer: `debugger_read_memory(address="0x00500000", length=64)`
-- View Call Stack / Backtrace: `debugger_stack_trace`
-- Read Function Arguments: `debugger_read_args(address="0x00401050")`
-
-### Step 4: Tracing & Memory Watching
-- Trace function execution: `debugger_trace_function(address="0x00401050", max_steps=500)`
-- Watch memory range for changes: `debugger_watch_memory(address="0x00500000", length=16)`
-- Read trace execution log: `debugger_trace_log`
+### Step 3: Inspecting State & Translating Addresses
+- Read CPU registers: `debugger_registers()`
+- Read process memory: `debugger_read_memory(address="0x00500000", size=64)`
+- Call stack backtrace: `debugger_stack_trace(depth=20)`
+- Translate static ↔ runtime addresses:
+  `debugger_static_to_dynamic(address="0x00401050")` / `debugger_dynamic_to_static(address="0x7FF612341050")`
