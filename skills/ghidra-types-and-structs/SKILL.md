@@ -5,100 +5,92 @@ description: Data structure reconstruction and type management with Ghidra MCP. 
 
 # Ghidra Types & Struct Reconstruction
 
-This skill guides the process of recovering, defining, and applying complex data structures, enums, unions, and custom types using Ghidra MCP tools.
+Recover, define, and apply custom structures, enums, unions, and derived types using `ghidra-plugin_ghidra` (`bridge-mcp-ghidra`).
+
+## 0. Lazy Tool Group Prerequisites
+Load the required groups before calling type/symbol/comment tools:
+- `load_tool_group(group="datatype")` — struct, enum, union, derived-type CRUD, `apply_data_type`, `set_global`, `analyze_struct_field_usage`.
+- `load_tool_group(group="analysis")` — `get_field_access_context` for assembly dereference context.
+- `load_tool_group(group="symbol")` and `load_tool_group(group="comment")` — manual fallback for `rename_symbol` and `set_comment`.
+
+Supported primitive & composite type strings:
+- **Primitives**: `"dword"`, `"word"`, `"byte"`, `"int"`, `"short"`, `"char"`, `"uint"`, `"float"`, `"double"`, `"qword"`, `"longlong"`, `"bool"`, `"pointer"`
+- **Arrays & User Types**: `"char[N]"`, `"byte[N]"`, `"dword[N]"`, `"PLAYER_DATA"`, `"PLAYER_DATA*"`
 
 ---
 
 ## 1. Structure Recovery Workflow
 
-When reverse engineering a structure from disassembly or decompiled code (e.g. pointer offsets `*(DWORD*)(pObj + 0x14)`):
-
 ### Step 1: Discover Field Accesses & Offsets
-1. **Analyze Struct Field Usage**:
-   - `analyze_struct_field_usage(function_address="0x00401000", variable_name="pObj")` — identifies memory offsets accessed on pointer variables.
-   - `get_field_access_context(address="0x00401000")` — inspects exact dereferences at instructions.
+- Analyze struct field usage patterns *(group `datatype`)*:
+  `analyze_struct_field_usage(address="0x00401000", struct_name="PLAYER_DATA")`
+- Inspect assembly dereferences for offsets *(group `analysis`)*:
+  `get_field_access_context(struct_address="0x00408000", field_offset=20)`
 
-### Step 2: Create the Struct Container
+### Step 2: Create & Populate the Struct
+Create a structure with initial fields JSON (or empty `fields="[]"` and append fields with `add_struct_field`):
 ```python
-# Create a new struct with an initial estimated size in bytes
-create_struct(name="PLAYER_DATA", size=128)
+create_struct(
+    name="PLAYER_DATA",
+    fields='[{"name": "dwPlayerId", "type": "dword", "offset": 0}, {"name": "nHealth", "type": "int", "offset": 4}]',
+)
 ```
-
-### Step 3: Populate Fields at Exact Offsets
-Add fields one by one with appropriate types and Hungarian names:
+Add or modify fields incrementally:
 ```python
-# Offset 0x00: Player ID (DWORD)
-add_struct_field(struct_name="PLAYER_DATA", field_name="dwPlayerId", data_type="dword", offset=0)
-
-# Offset 0x04: Health (int)
-add_struct_field(struct_name="PLAYER_DATA", field_name="nHealth", data_type="int", offset=4)
-
-# Offset 0x08: Player Name (char[32])
-add_struct_field(struct_name="PLAYER_DATA", field_name="szName", data_type="char[32]", offset=8)
-
-# Offset 0x28: Flags (DWORD)
-add_struct_field(struct_name="PLAYER_DATA", field_name="dwFlags", data_type="dword", offset=40)
-
-# Offset 0x2C: Pointer to weapon struct
-add_struct_field(struct_name="PLAYER_DATA", field_name="pCurrentWeapon", data_type="pointer", offset=44)
+add_struct_field(struct_name="PLAYER_DATA", field_name="szName", field_type="char[32]", offset=8)
+add_struct_field(struct_name="PLAYER_DATA", field_name="dwFlags", field_type="dword", offset=40)
+add_struct_field(struct_name="PLAYER_DATA", field_name="pCurrentWeapon", field_type="pointer", offset=44)
 ```
+To embed a struct by value or retype an existing field: `modify_struct_field(struct_name="PLAYER_DATA", field_name="pCurrentWeapon", new_type="WEAPON_DATA*")`.
 
-### Step 4: Verify Layout and Alignment
-Always check the resulting memory map:
+### Step 3: Verify Layout & Resize
 ```python
-# Returns full list of fields, offsets, sizes, and any internal padding
-get_struct_layout(name="PLAYER_DATA")
-```
-If trailing fields were discovered later, expand the struct size:
-```python
-resize_struct(struct_name="PLAYER_DATA", new_size=256)
+get_struct_layout(struct_name="PLAYER_DATA")
+resize_struct(name="PLAYER_DATA", new_size=256, preserve_fields=True)
 ```
 
 ---
 
-## 2. Enums, Unions & Type Definitions
+## 2. Enums, Unions & Derived Types
 
-### Creating Enumerations (Bitflags or State Machines)
-```python
-# Create enum with size (e.g., 4 bytes for DWORD enum)
-create_enum(name="E_GAME_STATE", size=4)
-# (Can be applied to variables and function parameters)
-```
-
-### Creating Unions
-```python
-# For overlapping memory representations (e.g. packet payloads)
-create_union(name="PACKET_PAYLOAD", size=64)
-```
-
-### Creating Typedefs & Complex Pointers
-```python
-# Define aliases or typed pointers
-create_typedef(name="HANDLE_T", base_type="pointer")
-create_pointer_type(name="PPLAYER_DATA", target_type="PLAYER_DATA")
-create_array_type(name="PLAYER_LIST", element_type="PLAYER_DATA*", element_count=16)
-```
+- **Enums**: `values` is a JSON object mapping member names to integer values; `size` must be `1`, `2`, `4`, or `8`:
+  ```python
+  create_enum(name="E_GAME_STATE", size=4, values='{"STATE_IDLE": 0, "STATE_ACTIVE": 1}')
+  ```
+- **Unions** *(replaces an existing union of the same name)*:
+  ```python
+  create_union(name="PACKET_PAYLOAD", fields='[{"name": "dwRaw", "type": "dword"}, {"name": "abBytes", "type": "byte[4]"}]')
+  ```
+- **Typedefs, Pointers & Arrays** *(all built via `create_derived_type`)*:
+  ```python
+  create_derived_type(kind="typedef", base_type="pointer", name="HANDLE_T")
+  create_derived_type(kind="pointer", base_type="PLAYER_DATA", name="PPLAYER_DATA")
+  create_derived_type(kind="array", base_type="PLAYER_DATA*", length=16, name="PLAYER_LIST")
+  ```
+- Search existing types via `find_data_types(pattern="*PLAYER*")` or `get_valid_data_types`.
 
 ---
 
 ## 3. Applying Custom Types to Decompiler & Memory
 
-Once defined, apply the custom structures to functions and variables:
-
-1. **Apply to Local Pointer Variable**:
+1. **Local / Parameter Variables** *(default `function` group)*:
    ```python
-   # Changes 'int* pVar' to 'PLAYER_DATA* pPlayer' in decompiler
-   set_variable_type(function_address="0x00401000", variable_name="pVar", data_type="PLAYER_DATA*")
-   rename_variables(function_address="0x00401000", variables={"pVar": "pPlayer"})
+   set_variable_type(function_address="0x00401000", variable_name="pVar", new_type="PLAYER_DATA*")
+   rename_variables(function_address="0x00401000", variable_renames={"pVar": "pPlayer"})
    ```
+   Or atomically: `set_variables(function="0x00401000", variables='{"pVar": {"name": "pPlayer", "type": "PLAYER_DATA*"}}', program="...")`.
 
-2. **Apply to Global Struct Instance in Memory**:
+2. **Global Struct Instance**:
+   Prefer atomic `set_global`:
    ```python
-   # Apply 3-step pattern
-   apply_data_type(address="0x00408000", type_name="PLAYER_DATA")
-   rename_symbol(address="0x00408000", new_name="g_MainPlayer")
-   set_comment(address="0x00408000", comment="Global active local player instance", type="pre")
+   set_global(
+       address="0x00408000",
+       name="g_pMainPlayer",
+       type_name="PLAYER_DATA",
+       plate_comment="Global active local player state instance",
+   )
    ```
+   Or manually: `apply_data_type(address="0x00408000", type_name="PLAYER_DATA")` → `rename_symbol(target="0x00408000", new_name="g_MainPlayer")` → `set_comment(address="0x00408000", comment="Global active local player instance", type="pre")`.
 
-3. **Validate Resulting Decompilation**:
-   Call `decompile_function(address="0x00401000")` to verify that raw offset calculations (e.g. `*(int*)(param + 4)`) have transformed into readable struct member accesses (e.g. `pPlayer->nHealth`).
+3. **Validate & Persist**:
+   Re-decompile with `get_functions(address="0x00401000")` (or `force_decompile(address="0x00401000")`) to confirm member accesses appear cleanly, then call `save_program()`.
