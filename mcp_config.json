@@ -1,15 +1,8 @@
 {
   "mcpServers": {
     "ghidra": {
-      "command": "D:\\Programs\\Dev\\uv\\uv.exe",
-      "args": [
-        "run",
-        "--directory",
-        "D:\\Workspace\\Programing\\ai_tools\\ghidra-mcp",
-        "bridge-mcp-ghidra",
-        "--transport",
-        "stdio"
-      ],
+      "command": "D:\\Programs\\Dev\\uv\\bin\\bridge-mcp-ghidra",
+      "args": ["--transport", "stdio"],
       "env": { "GHIDRA_MCP_URL": "http://127.0.0.1:8089" }
     }
   }
