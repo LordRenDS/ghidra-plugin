@@ -1,6 +1,6 @@
 {
   "name": "ghidra-plugin",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Comprehensive Ghidra reverse engineering plugin for Antigravity, providing tools, rules, and workflows for binary analysis, decompilation, struct recovery, security auditing, and dynamic emulation.",
   "suggestedPrompts": [
     "Decompile function and trace cross-references with Ghidra MCP",

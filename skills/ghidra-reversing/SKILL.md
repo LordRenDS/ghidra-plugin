@@ -10,7 +10,8 @@ Structured workflows for static reverse engineering using the `ghidra-plugin_ghi
 ## 0. Lazy Tool Group Prerequisites
 `bridge-mcp-ghidra` connects with only `meta`, `function`, `listing`, and `program` loaded. Load additional groups on demand with `load_tool_group`:
 - `load_tool_group(group="xref")` — XREFs and call graphs (`get_xrefs_to`, `get_xrefs_from`, `get_function_call_graph`, `analyze_call_graph`, `get_assembly_context`, `add_memory_reference`).
-- `load_tool_group(group="analysis")` — control/data flow, P-code, byte/instruction search (`analyze_control_flow`, `analyze_dataflow`, `get_function_pcode`, `search_byte_patterns`, `search_instructions`, `apply_documentation`).
+- `load_tool_group(group="analysis")` — control/data flow, P-code, program partitioning, byte/instruction search (`analyze_control_flow`, `analyze_dataflow`, `get_function_pcode`, `partition_program`, `search_byte_patterns`, `search_instructions`, `apply_documentation`).
+- `load_tool_group(group="decompile-tree")` — corpus-wide decompiled C file trees (`decompile_tree_create`, `decompile_tree_configure`, `decompile_tree_run`, `decompile_tree_status`, `decompile_tree_pin_module`, `decompile_tree_delete`).
 - `load_tool_group(group="datatype")`, `load_tool_group(group="symbol")`, `load_tool_group(group="comment")` — global/variable typing, symbols, and listing comments.
 - `load_tool_group(group="getter")` — active GUI cursor (`get_ui_cursor`).
 
@@ -28,8 +29,8 @@ Structured workflows for static reverse engineering using the `ghidra-plugin_ghi
 2. **Locate Target Logic**:
    - Strings: `search_strings(query="...")` or `list_strings`
    - Functions: `find_functions(pattern="*Init*")` (or `query=`, `name_pattern=`, `regex=`)
-   - Inventory (imports, exports, segments, classes, namespaces, data items):
-     `list_program_items(kind="imports")`, `list_program_items(kind="exports")`, `list_program_items(kind="segments")`
+   - Inventory (imports, exports, segments, classes, namespaces, data items, equates):
+     `list_program_items(kind="imports")`, `list_program_items(kind="exports")`, `list_program_items(kind="segments")`, `list_program_items(kind="equates", name_contains="FLAG")`
    - Raw byte / instruction patterns *(group `analysis`)*:
      `search_byte_patterns(pattern="55 8b ec")`, `search_instructions(mnemonic="BLX")`
 
@@ -110,6 +111,14 @@ Alternatively, step manually *(groups `datatype`, `symbol`, `comment`)*:
 
 4. **Persist Changes**: Always finish refactoring sessions with `save_program()` (or `save_all_programs()`).
 
+### C. Scalar Constants (Equates) *(default `listing` group)*
+Apply, rename, or remove named scalar constants (`equates`) across an instruction or function:
+```python
+set_equate(action="apply", name="FLAG_ACTIVE", value="0x1", function_address="0x00401000", operand_index=-1)
+set_equate(action="rename", name="FLAG_ACTIVE", new_name="STATE_ACTIVE")
+```
+Query existing equates via `list_program_items(kind="equates", include_references=True)`.
+
 ---
 
 ## 4. Troubleshooting & Multi-Space Addressing
@@ -120,3 +129,23 @@ Alternatively, step manually *(groups `datatype`, `symbol`, `comment`)*:
   `clear_flow_and_repair(address="0x...")` then `force_decompile(address="0x...")`.
 - **Multi-Space / Banked / Overlay Targets**:
   When multiple blocks or overlays share numerical RAM addresses, inspect blocks with `get_address_spaces()` or `list_program_items(kind="segments")`, and qualify addresses as `<space>:<hex>` or `<overlay>::0x<hex>` across `get_functions`, `disassemble_function`, `get_xrefs_to`, and refactoring calls.
+
+---
+
+## 5. Corpus-Wide Decompilation Tree & Partitioning
+
+When answering corpus-wide questions (*"which functions touch this peripheral, magic constant, or log string?"*) across hundreds or thousands of functions, materialize a searchable C file tree instead of decompiling one function at a time:
+
+1. **Inspect Program Compartments** *(group `analysis`)*:
+   `partition_program(min_size=5)` — read-only structural grouping (`qualified-name`, `mmio-page`, `literal-locality`, `address-band`) to identify library/CRT compartments worth excluding.
+2. **Create, Configure & Run Tree Sweep** *(group `decompile-tree`)*:
+   ```python
+   decompile_tree_create(program="...", exclusions="partition:crt_stub")
+   # Optional later adjustment:
+   decompile_tree_configure(tree="...", exclusions="partition:crt_stub,tag:thunk")
+   decompile_tree_run(tree="...", action="start")
+   ```
+3. **Poll & Search**:
+   Poll `decompile_tree_status(tree="...")` until the sweep finishes, then Grep/Glob the reported `root` directory on disk.
+4. **Refine & Clean Up**:
+   Pin confirmed module boundaries with `decompile_tree_pin_module(function="0x00401000", module="net_parser")`, or deregister/delete the tree with `decompile_tree_delete(tree="...", delete_files=True)`.
