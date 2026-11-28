@@ -26,6 +26,8 @@ Supported primitive & composite type strings:
   `analyze_struct_field_usage(address="0x00401000", struct_name="PLAYER_DATA")`
 - Inspect assembly dereferences for offsets *(group `analysis`)*:
   `get_field_access_context(struct_address="0x00408000", field_offset=20)`
+- Find all functions referencing a data type or specific struct field *(group `datatype`)*:
+  `find_type_users(type_name="PLAYER_DATA", field="nHealth", timeout_seconds=10)`
 
 ### Step 2: Create & Populate the Struct
 Create a structure with initial fields JSON (or empty `fields="[]"` and append fields with `add_struct_field`):

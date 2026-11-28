@@ -9,14 +9,14 @@ Follow these invariants whenever analyzing binaries with the `ghidra-plugin_ghid
 
 ## 2. Lazy Tool Groups (`--lazy` Bridge Mode)
 - By default, `bridge-mcp-ghidra` loads only 4 core groups (`meta`, `function`, `listing`, `program`).
-- Before calling tools outside the defaults, call `list_tool_groups` and `load_tool_group(group="<name>")` for the required domain:
-  - `xref`, `datatype`, `symbol`, `comment`, `analysis`, `emulation`, `debugger`, `malware`, `project`, `headless`, `getter`, `utility`.
+- Before calling tools outside the defaults, call `list_tool_groups` and `load_tool_group(group="<name>")`:
+  - `xref`, `datatype`, `symbol`, `comment`, `analysis`, `decompile-tree`, `emulation`, `debugger`, `malware`, `project`, `headless`, `getter`, `utility`.
 - Use `search_tools(query="...")` or `check_tools(tools=[...])` when unsure of a tool name or availability.
 
 ## 3. Skill Routing & Detailed Workflows
-Delegate detailed procedures, naming tables, and verified parameter recipes to the bundled skills:
-- **`ghidra-reversing`**: Static navigation, `get_functions` / `force_decompile`, XREFs, call graphs, Hungarian naming, atomic `set_global`, flow repair, and multi-space `<space>:<hex>` addressing.
-- **`ghidra-types-and-structs`**: Struct/enum/union reconstruction (`create_struct`, `create_derived_type`, `get_struct_layout`) and decompiler variable typing.
+Delegate detailed procedures, naming tables, and verified recipes to the bundled skills:
+- **`ghidra-reversing`**: Static navigation, `get_functions` / `force_decompile`, `decompile-tree`, XREFs, equates, Hungarian naming, `set_global`, flow repair, `<space>:<hex>` addressing.
+- **`ghidra-types-and-structs`**: Struct/enum/union recovery (`create_struct`, `create_derived_type`, `find_type_users`, `get_struct_layout`) and variable typing.
 - **`ghidra-automation-scripts`**: Ghidra scripts (`run_ghidra_script`, `run_script_inline` gated by `GHIDRA_MCP_ALLOW_SCRIPTS=1`), batch operations, and project/analyzer lifecycle.
 - **`ghidra-emulation-debugging`**: P-code `emulate_function` / `emulate_hash_batch` and Trace RMI `debugger_*` workflows.
 - **`ghidra-security-analysis`**: Crypto detection, malware behaviors, anti-analysis checks, dead code/gaps, and global audits.
