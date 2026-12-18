@@ -8,7 +8,7 @@ description: Static binary reverse engineering with Ghidra MCP. Use when navigat
 Structured workflows for static reverse engineering using the `ghidra-plugin_ghidra` (`bridge-mcp-ghidra`) MCP server.
 
 ## 0. Lazy Tool Group Prerequisites
-`bridge-mcp-ghidra` connects with only `meta`, `function`, `listing`, and `program` loaded. Load additional groups on demand with `load_tool_group`:
+`bridge-mcp-ghidra` connects in `--lazy` mode by default with only 3 dynamic groups (`listing`, `function`, `program`) plus static bridge tools (`list_instances`, `connect_instance`, `list_tool_groups`, `load_tool_group`, `unload_tool_group`, `check_tools`, `search_tools`, `import_file`). Load additional groups on demand with `load_tool_group`:
 - `load_tool_group(group="xref")` — XREFs and call graphs (`get_xrefs_to`, `get_xrefs_from`, `get_function_call_graph`, `analyze_call_graph`, `get_assembly_context`, `add_memory_reference`).
 - `load_tool_group(group="analysis")` — control/data flow, P-code, program partitioning, byte/instruction search (`analyze_control_flow`, `analyze_dataflow`, `get_function_pcode`, `partition_program`, `search_byte_patterns`, `search_instructions`, `apply_documentation`).
 - `load_tool_group(group="decompile-tree")` — corpus-wide decompiled C file trees (`decompile_tree_create`, `decompile_tree_configure`, `decompile_tree_run`, `decompile_tree_status`, `decompile_tree_pin_module`, `decompile_tree_delete`).
@@ -27,8 +27,9 @@ Structured workflows for static reverse engineering using the `ghidra-plugin_ghi
    - `get_ui_cursor()` *(group `getter`)* — inspect active cursor address, function, and selection in Ghidra UI.
 
 2. **Locate Target Logic**:
-   - Strings: `search_strings(query="...")` or `list_strings`
+   - Strings: `search_strings(query="...")` or `list_strings(min_length=1)` (`min_length` defaults to `4`; pass `1` for short strings or `0` for no length limit)
    - Functions: `find_functions(pattern="*Init*")` (or `query=`, `name_pattern=`, `regex=`)
+   - Cached function bundles (MCP resources): `ghidra://programs` for open programs and `ghidra://function/{program}/{address}` for cached Markdown decompilation/xrefs/comments
    - Inventory (imports, exports, segments, classes, namespaces, data items, equates):
      `list_program_items(kind="imports")`, `list_program_items(kind="exports")`, `list_program_items(kind="segments")`, `list_program_items(kind="equates", name_contains="FLAG")`
    - Raw byte / instruction patterns *(group `analysis`)*:
@@ -84,6 +85,8 @@ Apply consistent typed Hungarian prefixes when renaming globals, parameters, loc
        prototype="int __cdecl ProcessData(byte* pBuffer, dword dwLength, int nFlags)",
    )
    ```
+   To change only the calling convention without rebuilding the prototype or discarding custom storage:
+   `set_function_calling_convention(function_address="0x00401000", calling_convention="__fastcall")`
 2. **Type & Rename Variables**:
    - Retype a single variable or parameter:
      `set_variable_type(function_address="0x00401000", variable_name="uVar1", new_type="dword")`
@@ -106,10 +109,11 @@ set_global(
 ```
 Alternatively, step manually *(groups `datatype`, `symbol`, `comment`)*:
 1. `apply_data_type(address="0x00405020", type_name="dword")`
-2. `rename_symbol(target="0x00405020", new_name="g_dwGlobalStatus")`
-3. `set_comment(address="0x00405020", comment="Status flags: 0x1=Init, 0x2=Active", type="pre")`
+2. `rename_symbol(target="0x00405020", new_name="g_dwGlobalStatus")` (use `kind="class"` or `kind="namespace"` to rename addressless namespaces/classes: `rename_symbol(target="OldClass", new_name="NewClass", kind="class")`)
+3. `create_label(address="0x00405020", name="g_dwGlobalStatus", namespace="MyNamespace", primary=True)`
+4. `set_comment(address="0x00405020", comment="Status flags: 0x1=Init, 0x2=Active", type="pre")`
 
-4. **Persist Changes**: Always finish refactoring sessions with `save_program()` (or `save_all_programs()`).
+5. **Persist Changes**: Always finish refactoring sessions with `save_program()` (or `save_all_programs()`).
 
 ### C. Scalar Constants (Equates) *(default `listing` group)*
 Apply, rename, or remove named scalar constants (`equates`) across an instruction or function:
@@ -119,12 +123,26 @@ set_equate(action="rename", name="FLAG_ACTIVE", new_name="STATE_ACTIVE")
 ```
 Query existing equates via `list_program_items(kind="equates", include_references=True)`.
 
+### D. Localized Decompiler Overrides *(default `function` group)*
+Fix broken call sites, stack pointers, or shifted `this`/container pointers without rewriting whole signatures:
+- **Call-site prototype override**:
+  `get_call_site_prototype(call_address="0x00401040")`
+  `set_call_site_prototype(call_address="0x00401040", prototype="int __cdecl printf(char *fmt, int val)")`
+- **Instruction stack-depth override**:
+  `get_stack_depth_change(address="0x00401044")`
+  `set_stack_depth_change(address="0x00401044", stack_depth_change=4)`
+  `remove_stack_depth_change(address="0x00401044")`
+- **Relative pointer / `ADJ()` offset** (for pointer locals/params, including implicit `this`):
+  `adjust_pointer_offset(function_address="0x00401000", variable_name="pObj", base_type="MY_STRUCT", component_offset=16)`
+
 ---
 
 ## 4. Troubleshooting & Multi-Space Addressing
 
 - **Missing / Undefined Instructions**:
-  `disassemble_bytes(address="0x...", length=32)` followed by `create_function(address="0x...")`.
+  `disassemble_bytes(address="0x...", length=32)` followed by `create_function(address="0x...")` (`disassemble_bytes` does not trigger auto-analysis, so call `create_function` explicitly).
+- **Wrong / Conflicting Data Units** *(group `datatype`)*:
+  `clear_data(address="0x...", size=4)` undefines data without changing memory bytes (omit `size` to clear the complete containing item).
 - **Broken Branch / Switch Flow**:
   `clear_flow_and_repair(address="0x...")` then `force_decompile(address="0x...")`.
 - **Multi-Space / Banked / Overlay Targets**:

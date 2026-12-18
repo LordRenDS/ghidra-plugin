@@ -45,13 +45,17 @@ for (var it = currentProgram.getSymbolTable().getExternalEntryPointIterator(); i
 ## 2. Batch Operations & Bulk Documentation
 
 ### Batch Comments *(requires `load_tool_group(group="comment")`)*
-Sets plate, pre/eol/post disassembly, and decompiler comments on one target address/function:
+Sets plate, pre/eol/post disassembly, and decompiler comments on one target address/function, or applies generic `comments=[...]` across any of the five listing kinds (`comment_type`, including empty/null clearing):
 ```python
 batch_set_comments(
     address="0x00401000",
     plate_comment="Main packet dispatcher",
     disassembly_comments=[{"address": "0x00401014", "comment": "Validate header magic"}],
     decompiler_comments=[{"address": "0x00401020", "comment": "Dispatch command ID"}],
+)
+# Generic multi-address mode:
+batch_set_comments(
+    comments=[{"address": "0x00401014", "comment": "Validate magic", "comment_type": "eol"}],
 )
 ```
 
@@ -64,6 +68,11 @@ batch_rename_function_components(
     local_renames={"uVar1": "dwPacketType", "iVar2": "nIndex"},
 )
 ```
+
+### Atomic Bulk Editing *(rolls back completely on any item failure)*
+- **Functions** *(default `function` group)*: `rename_function(renames=[...])`, `create_function(items=[...])`
+- **Symbols & Labels** *(group `symbol`)*: `rename_symbol(renames=[...], kind="class"|"namespace")`, `create_label(labels=[...], namespace="...", primary=True)`
+- **Data Types & Structs** *(group `datatype`)*: `apply_data_type(items=[...], label="...")`, `add_struct_field(struct_name="...", fields=[...], overwrite=False)`
 
 ### Bulk Function Documentation *(requires `load_tool_group(group="analysis")`)*
 `apply_documentation` applies signature, prototype, variable types/renames, plate comments, labels, and tags to one function or many via `entries=[...]`:

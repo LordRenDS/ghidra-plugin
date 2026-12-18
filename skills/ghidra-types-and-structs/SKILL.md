@@ -9,7 +9,7 @@ Recover, define, and apply custom structures, enums, unions, and derived types u
 
 ## 0. Lazy Tool Group Prerequisites
 Load the required groups before calling type/symbol/comment tools:
-- `load_tool_group(group="datatype")` — struct, enum, union, derived-type CRUD, `apply_data_type`, `set_global`, `analyze_struct_field_usage`.
+- `load_tool_group(group="datatype")` — struct, enum, union, derived-type CRUD, `apply_data_type`, `clear_data`, `set_global`, `analyze_struct_field_usage`.
 - `load_tool_group(group="analysis")` — `get_field_access_context` for assembly dereference context.
 - `load_tool_group(group="symbol")` and `load_tool_group(group="comment")` — manual fallback for `rename_symbol` and `set_comment`.
 
@@ -37,19 +37,26 @@ create_struct(
     fields='[{"name": "dwPlayerId", "type": "dword", "offset": 0}, {"name": "nHealth", "type": "int", "offset": 4}]',
 )
 ```
-Add or modify fields incrementally:
+Add or modify fields incrementally (or atomically in bulk with `fields=[...]`, which rejects overlapping defined fields unless `overwrite=True`):
 ```python
 add_struct_field(struct_name="PLAYER_DATA", field_name="szName", field_type="char[32]", offset=8)
 add_struct_field(struct_name="PLAYER_DATA", field_name="dwFlags", field_type="dword", offset=40)
 add_struct_field(struct_name="PLAYER_DATA", field_name="pCurrentWeapon", field_type="pointer", offset=44)
 ```
 To embed a struct by value or retype an existing field: `modify_struct_field(struct_name="PLAYER_DATA", field_name="pCurrentWeapon", new_type="WEAPON_DATA*")`.
+To remove a field while preserving layout (`shrink=False` default; pass `shrink=True` to shift later fields):
+`remove_struct_field(struct_name="PLAYER_DATA", field_name="dwFlags", shrink=False)`.
 
-### Step 3: Verify Layout & Resize
+### Step 3: Verify Layout, Description & Resize
 ```python
 get_struct_layout(struct_name="PLAYER_DATA")
 resize_struct(name="PLAYER_DATA", new_size=256, preserve_fields=True)
 ```
+Set, replace, or clear a structure's description without touching its layout *(group `comment`)*:
+```python
+set_comment(type="struct", struct_name="PLAYER_DATA", comment="Active player state struct")
+```
+(`get_struct_layout` includes the description for read-back.)
 
 ---
 
@@ -70,6 +77,8 @@ resize_struct(name="PLAYER_DATA", new_size=256, preserve_fields=True)
   create_derived_type(kind="array", base_type="PLAYER_DATA*", length=16, name="PLAYER_LIST")
   ```
 - Search existing types via `find_data_types(pattern="*PLAYER*")` or `get_valid_data_types`.
+- Delete a type safely (accepts category paths; checks users/applied data and refuses unless `force=True`):
+  `delete_data_type(type_name="/Types/PLAYER_DATA", force=False)`
 
 ---
 
@@ -92,7 +101,8 @@ resize_struct(name="PLAYER_DATA", new_size=256, preserve_fields=True)
        plate_comment="Global active local player state instance",
    )
    ```
-   Or manually: `apply_data_type(address="0x00408000", type_name="PLAYER_DATA")` → `rename_symbol(target="0x00408000", new_name="g_MainPlayer")` → `set_comment(address="0x00408000", comment="Global active local player instance", type="pre")`.
+   Or manually: `clear_data(address="0x00408000")` (if conflicting data units exist) → `apply_data_type(address="0x00408000", type_name="PLAYER_DATA", label="g_MainPlayer")` → `set_comment(address="0x00408000", comment="Global active local player instance", type="pre")`.
+   For bulk data typing + labeling in one transaction: `apply_data_type(items=[{"address": "0x00408000", "type_name": "PLAYER_DATA", "label": "g_MainPlayer"}])`.
 
 3. **Validate & Persist**:
    Re-decompile with `get_functions(address="0x00401000")` (or `force_decompile(address="0x00401000")`) to confirm member accesses appear cleanly, then call `save_program()`.
